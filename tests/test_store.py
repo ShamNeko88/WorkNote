@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -164,6 +165,33 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(rows[1][-3:], ["3", "1.5", "-1.5"])
         self.assertEqual((rows[2][1], rows[2][2], rows[2][3], rows[2][8]),
                          ("1", "2", "'=1+1", "'- 箇条書き"))
+
+    def test_日ごとのバックアップ(self):
+        folder = self.file.parent / "backup"
+
+        def on(day):
+            fake = mock.Mock(wraps=date)
+            fake.today.return_value = day
+            return mock.patch.object(store, "date", fake)
+
+        first = date(2026, 1, 1)
+        with on(first):
+            store.add("a")
+            self.assertFalse(folder.exists())  # 元のファイルがないうちは作らない
+            store.add("b")
+            store.add("c")
+        # その日の最初に残した内容を、後の保存で上書きしない
+        saved = json.loads((folder / "tasks-2026-01-01.json").read_text(encoding="utf-8"))
+        self.assertEqual([t["title"] for t in saved], ["a"])
+
+        (folder / "メモ.json").write_text("x", encoding="utf-8")
+        for i in range(1, 31):
+            with on(first + timedelta(days=i)):
+                store.update(1, {"memo": str(i)})
+        names = sorted(f.name for f in folder.glob("tasks-*.json"))
+        self.assertEqual((len(names), names[0], names[-1]),
+                         (30, "tasks-2026-01-02.json", "tasks-2026-01-31.json"))
+        self.assertTrue((folder / "メモ.json").exists())
 
 
 if __name__ == "__main__":

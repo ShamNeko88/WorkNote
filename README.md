@@ -42,6 +42,7 @@
 
 - data/tasks.json : データの正本
 - data/tasks.json.bak : 直前の保存内容(1世代)
+- data/backup : 日ごとのバックアップ。その日の最初の保存前の内容を、直近30日分(使った日だけ)残す
 - store.py : データの読み書き
 - server.py : Webサーバー
 - web/index.html : 画面
@@ -83,3 +84,12 @@ start、parent、estimate、actual がない古いデータは null として読
 6. 編集後は画面を再読み込みする
 
 画面にエラーが出たら、tasks.json を直すか、tasks.json.bak の内容で戻す。
+
+## 前の日の内容に戻すとき
+
+1. 画面の「終了」を押す
+2. 今の data/tasks.json を別の場所にコピーしておく
+3. data/backup から戻したい日のファイルを選び、data/tasks.json に上書きコピーする
+4. start-app.bat で起動する
+
+ファイル名の日付の、その日の作業を始める前の内容に戻る。

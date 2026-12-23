@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "tasks.json"
+BACKUP_DAYS = 30
 STATUSES = ("未着手", "進行中", "完了")
 KEYS = ("id", "title", "due", "status", "memo", "created", "completed")
 CSV_HEADER = ("id", "親id", "階層", "タスク名", "開始日", "期限", "状態", "進捗(%)",
@@ -68,10 +69,24 @@ def _save(tasks):
     DATA_FILE.parent.mkdir(exist_ok=True)
     if DATA_FILE.exists():
         shutil.copyfile(DATA_FILE, DATA_FILE.with_suffix(".json.bak"))
+        _backup_daily()
     # 一時ファイルに書いてから置き換え、書き込み途中の破損を防ぐ
     tmp = DATA_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(tasks, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, DATA_FILE)
+
+
+def _backup_daily():
+    """その日の最初の保存前の内容を残す。古いものは BACKUP_DAYS 個を超えた分だけ消す。"""
+    folder = DATA_FILE.parent / "backup"
+    path = folder / f"tasks-{date.today().isoformat()}.json"
+    if path.exists():
+        return
+    folder.mkdir(exist_ok=True)
+    shutil.copyfile(DATA_FILE, path)
+    # 名前が日付のものだけを対象にし、手で置いたファイルは消さない
+    for old in sorted(folder.glob("tasks-????-??-??.json"))[:-BACKUP_DAYS]:
+        old.unlink()
 
 
 def _title(value):
