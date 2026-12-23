@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タスク管理</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 1.5rem auto; padding: 0 1rem; }
+  form, .controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  #title { flex: 2 1 14rem; }
+  #memo { flex: 1 1 100%; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: .4rem; border-bottom: 1px solid #ddd; }
+  .memo { white-space: pre-wrap; color: #666; font-size: .9em; }
+  tr.done .title { text-decoration: line-through; color: #888; }
+  tr.overdue input[type=date] { color: #c00; }
+  #error { color: #c00; }
+</style>
+</head>
+<body>
+<h1>タスク管理</h1>
+
+<form id="add">
+  <input id="title" placeholder="タスク名" required>
+  <input id="due" type="date" aria-label="期限">
+  <button>追加</button>
+  <textarea id="memo" rows="2" placeholder="メモ"></textarea>
+</form>
+
+<div class="controls">
+  <label>状態
+    <select id="filter">
+      <option value="open">未完了</option>
+      <option value="all">すべて</option>
+    </select>
+  </label>
+  <label>並び順
+    <select id="sort">
+      <option value="due">期限順</option>
+      <option value="status">状態順</option>
+    </select>
+  </label>
+</div>
+
+<p id="error" role="alert"></p>
+<table>
+  <thead><tr><th>完了</th><th>タスク名</th><th>期限</th><th>状態</th><th>作成日</th><th>完了日</th></tr></thead>
+  <tbody id="list"></tbody>
+</table>
+
+<script>
+const STATUSES = ["未着手", "進行中", "完了"];
+const $ = id => document.getElementById(id);
+let tasks = [];
+
+for (const s of STATUSES) $("filter").add(new Option(s, s));
+
+async function api(path, method = "GET", body) {
+  const res = await fetch(path, {
+    method,
+    headers: body && { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+// 操作のたびに読み直し、ファイルを直接編集した内容も反映する
+async function run(action) {
+  let message = "";
+  try { if (action) await action(); }
+  catch (e) { message = e.message; }
+  try { tasks = await api("/api/tasks"); render(); }
+  catch (e) { message = message || e.message; }
+  $("error").textContent = message;
+  return !message;
+}
+
+const change = (task, body) => run(() => api(`/api/tasks/${task.id}`, "PATCH", body));
+
+// 期限なしは末尾
+const byDue = (a, b) => (a.due || "9999-99-99").localeCompare(b.due || "9999-99-99") || a.id - b.id;
+const byStatus = (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || byDue(a, b);
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function row(task, today) {
+  const done = task.status === "完了";
+
+  const check = el("input", { type: "checkbox", checked: done, ariaLabel: "完了" });
+  check.onchange = () => change(task, { status: check.checked ? "完了" : "未着手" });
+
+  const due = el("input", { type: "date", value: task.due || "", ariaLabel: "期限" });
+  const saveDue = () => {
+    if (!due.validity.badInput && due.value !== (task.due || "")) change(task, { due: due.value });
+  };
+  // 年を手入力する途中(0002年など)や一部だけ消した状態では保存しない
+  due.onchange = () => { if (due.value >= "2000") saveDue(); };
+  due.onblur = saveDue;
+
+  const status = el("select", { ariaLabel: "状態" }, ...STATUSES.map(s => new Option(s, s)));
+  status.value = task.status;
+  status.onchange = () => change(task, { status: status.value });
+
+  const tr = el("tr", {},
+    el("td", {}, check),
+    el("td", {},
+      el("div", { className: "title", textContent: task.title }),
+      el("div", { className: "memo", textContent: task.memo })),
+    el("td", {}, due),
+    el("td", {}, status),
+    el("td", { textContent: task.created || "" }),
+    el("td", { textContent: task.completed || "" }));
+  tr.classList.toggle("done", done);
+  tr.classList.toggle("overdue", !done && !!task.due && task.due < today);
+  return tr;
+}
+
+function render() {
+  const filter = $("filter").value;
+  const today = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD(ローカル時刻)
+  const shown = tasks
+    .filter(t => filter === "all" || (filter === "open" ? t.status !== "完了" : t.status === filter))
+    .sort($("sort").value === "due" ? byDue : byStatus);
+  $("list").replaceChildren(...shown.map(t => row(t, today)));
+}
+
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const body = { title: $("title").value, due: $("due").value, memo: $("memo").value };
+  if (await run(() => api("/api/tasks", "POST", body))) e.target.reset();
+};
+$("filter").onchange = $("sort").onchange = render;
+window.onfocus = () => { if (!$("list").contains(document.activeElement)) run(); };
+run();
+</script>
+</body>
+</html>
