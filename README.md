@@ -15,14 +15,9 @@
 
 手動の場合は、このフォルダで `python server.py` を実行し、ブラウザで http://127.0.0.1:8765 を開く。
 
+ログイン時に起動したい場合は、start-app.bat のショートカットをスタートアップフォルダ(Win+R で shell:startup)に置く。
+
 画面が開かないときは data/app.log を見る。このログは自動では消えない。
-
-## ログイン時の自動起動
-
-- autostart-on.bat : 登録する(ブラウザは開かない。使うときは start-app.bat か上のURLで開く)
-- autostart-off.bat : 解除する
-
-フォルダを移動したら、autostart-on.bat をもう一度実行する。
 
 ## 画面の操作
 
@@ -46,7 +41,7 @@
 - store.py : データの読み書き
 - server.py : Webサーバー
 - web/index.html : 画面
-- data/app.log : 動作ログ(start-app.bat か自動起動のとき)
+- data/app.log : 動作ログ(start-app.bat で起動したとき)
 - tests : テスト。`python -m unittest discover tests` で実行
 
 ## データ形式
