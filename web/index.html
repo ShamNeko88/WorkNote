@@ -5,29 +5,152 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>タスク管理</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 1.5rem auto; padding: 0 1rem; }
-  form, .controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  :root {
+    color-scheme: light;
+    --text: #1f2937; --muted: #6b7280; --line: #e5e7eb; --bg: #f5f6f8;
+    --accent: #2563eb; --danger: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, "Yu Gothic UI", sans-serif; font-size: 15px; line-height: 1.5; color: var(--text);
+    background: var(--bg); max-width: 78rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button, select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+
+  /* 上部 */
+  header, form, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0 .75rem 0 0; }
+  .tabs { display: flex; padding: 3px; border-radius: 9px; background: #e5e7eb; }
+  .tabs button { border: 0; border-radius: 7px; padding: .3rem 1rem; background: none; }
+  .tabs button[aria-pressed=true] { background: #fff; font-weight: 600; box-shadow: 0 1px 2px #0002; }
+  .plain { border: 1px solid #d1d5db; border-radius: 7px; padding: .3rem .8rem; background: #fff; }
+  .plain:hover { background: #f3f4f6; }
+  #csv { margin-left: auto; }
+  form { padding: .8rem; }
+  form input, form textarea, .controls select { border: 1px solid #d1d5db; border-radius: 7px; padding: .35rem .6rem; background: #fff; }
+  form label, .controls label { color: var(--muted); font-size: .9em; }
+  form label input, .controls select { color: var(--text); }
   #title { flex: 2 1 14rem; }
-  #memo { flex: 1 1 100%; }
+  #memo { flex: 1 1 100%; resize: vertical; field-sizing: content; }
+  .primary { border: 0; border-radius: 7px; padding: .4rem 1.2rem; background: var(--accent); color: #fff; font-weight: 600; }
+  .primary:hover { background: #1d4ed8; }
+  .hint { margin-left: auto; color: var(--muted); font-size: .85em; }
+  #error { margin: 0 0 1rem; padding: .6rem .9rem; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2; color: var(--danger); }
+  #error:empty { display: none; }
+  #empty { margin: 0; padding: 2.5rem 1rem; text-align: center; color: var(--muted); }
+
+  /* 一覧と完了一覧 */
+  .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; vertical-align: top; padding: .4rem; border-bottom: 1px solid #ddd; }
-  .memo { white-space: pre-wrap; color: #666; font-size: .9em; }
-  tr.done .title { text-decoration: line-through; color: #888; }
-  tr.overdue input[type=date] { color: #c00; }
-  #error { color: #c00; }
+  th, td { text-align: left; vertical-align: top; padding: .4rem .4rem; border-bottom: 1px solid var(--line); }
+  th { white-space: nowrap; color: var(--muted); font-size: .8em; font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #f9fafb; }
+  .day { white-space: nowrap; color: var(--muted); font-size: .9em; }
+  td > input, td > select, td > .start, td > .due, td > .day, td > .progress { margin-top: .15rem; }
+  input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .35rem; accent-color: var(--accent); cursor: pointer; }
+  .name { display: flex; align-items: flex-start; }
+  .texts { flex: 1; min-width: 12rem; }
+  .title, .memo { width: 100%; padding: .1rem .4rem; border: 1px solid transparent; border-radius: 5px; background: none; }
+  input.title:hover, .memo:hover { border-color: #d1d5db; }
+  input.title:focus, .memo:focus { border-color: var(--accent); background: #fff; outline: 0; }
+  .memo { display: block; resize: none; color: var(--muted); font-size: .87em; field-sizing: content; }
+  .toggle { flex: none; width: 1.6rem; height: 1.7rem; padding: 0; border: 0; border-radius: 5px; background: none;
+    color: var(--muted); font-size: .75em; }
+  .toggle:hover { background: #e5e7eb; }
+  td input[type=date] { border: 1px solid transparent; border-radius: 5px; padding: .1rem .3rem; background: none; }
+  tr:hover td input[type=date] { border-color: #d1d5db; }
+  span.start, span.due { display: inline-block; padding: .15rem .35rem; color: var(--muted); white-space: nowrap; }
+  td input.blank { color: #8b93a0; }
+  .status { border: 0; border-radius: 99px; padding: .2rem .5rem; background: #eceef1; font-size: .87em; }
+  .status[data-status="進行中"] { background: #dbeafe; color: #1e40af; }
+  .status[data-status="完了"] { background: #dcfce7; color: #166534; }
+  .status option { background: #fff; color: var(--text); }
+  .progress { min-width: 6rem; margin-top: .3rem; font-size: .85em; color: var(--muted); white-space: nowrap; }
+  progress { display: block; width: 100%; height: .4rem; border: 0; border-radius: 9px; overflow: hidden; background: #e5e7eb; }
+  progress::-webkit-progress-bar { background: #e5e7eb; }
+  progress::-webkit-progress-value { background: #16a34a; }
+  progress::-moz-progress-bar { background: #16a34a; }
+  .remove { border: 0; border-radius: 5px; padding: .15rem .5rem; background: none; color: var(--muted); font-size: .87em; white-space: nowrap; }
+  .remove:hover, .remove:focus-visible { background: #fee2e2; color: var(--danger); }
+  .done .title { text-decoration: line-through; color: var(--muted); }
+  tr.overdue .due { color: var(--danger); background: #fef2f2; font-weight: 600; }
+  /* 空のメモ欄は、その行を使うときだけ案内を出す */
+  @media (hover: hover) {
+    tr:not(:hover, :focus-within) .memo::placeholder { color: transparent; }
+  }
+  .memo:placeholder-shown { line-height: 1.1; }
+  .history td > .day { margin-top: 0; line-height: 1.7; }
+  .history th:first-child { width: 8rem; }
+  .parent-select { width: 8rem; padding: .15rem .3rem; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; }
+  .add-child { border: 0; border-radius: 5px; padding: .15rem .5rem; background: none; color: var(--accent); font-size: .87em; white-space: nowrap; }
+  .add-child:hover { background: #dbeafe; }
+  .actions { display: flex; flex-direction: column; align-items: flex-start; }
+  .has-children .title { font-weight: 600; }
+  .toggle:disabled { cursor: default; background: none; }
+  .adding td { background: #eff6ff; }
+  .adding .name { align-items: center; gap: .5rem; }
+  .child-title { flex: 1; min-width: 12rem; border: 1px solid var(--accent); border-radius: 7px; padding: .3rem .6rem; background: #fff; }
+  .effort { color: var(--muted); font-size: .87em; white-space: nowrap; }
+  .effort label { display: block; }
+  .effort-input { width: 4.2rem; appearance: textfield; }
+  .effort-input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+  .effort .effort-input { border: 1px solid #d1d5db; border-radius: 5px; padding: 0 .35rem; background: #fff; color: var(--text); text-align: right; }
+  .effort-input::placeholder { color: #b6bcc6; opacity: 1; }
+  .effort b { display: inline-block; min-width: 2.6rem; font-weight: 600; text-align: right; }
+  .effort.over .act, .over { color: var(--danger) !important; font-weight: 600; }
+  .number { text-align: right !important; white-space: nowrap; }
+  #total { font-size: .9em; color: var(--muted); }
+  .sorted { color: #166534; font-size: .85em; white-space: nowrap; }
+  .history .text { white-space: pre-wrap; color: var(--muted); }
+
+  /* ガント。1日の幅は --day、名前の列幅は --name */
+  #gantt { --day: 1.6rem; --name: 16rem; overflow: auto hidden; }
+  .chart { position: relative; width: max-content; }
+  .line { display: flex; height: 2.1rem; line-height: 2.1rem; border-bottom: 1px solid var(--line); }
+  .line:last-of-type { border-bottom: 0; }
+  .line .name { position: sticky; left: 0; z-index: 2; flex: none; width: var(--name); padding-right: .5rem;
+    background: #fff; border-right: 1px solid var(--line); }
+  .line .title { padding: 0 .2rem; border: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .line .toggle { height: 2.1rem; }
+  .days { display: flex; font-size: .75em; color: var(--muted); }
+  .days span { width: var(--day); text-align: center; white-space: nowrap; }
+  .days.months span { padding-left: .4rem; text-align: left; font-weight: 600; border-left: 1px solid var(--line); }
+  .days .weekend { background: #f3f4f6; }
+  .days .now { background: var(--danger); color: #fff; font-weight: 600; }
+  .track { position: relative; background: repeating-linear-gradient(to right, #f0f1f3 0 1px, transparent 1px var(--day)); }
+  .bar { position: absolute; top: .5rem; height: 1.1rem; border-radius: 5px; background: #3b82f6; }
+  .bar.parent { top: .75rem; height: .6rem; border-radius: 3px; background: #475569; }
+  .overdue .bar:not(.parent) { background: #dc2626; }
+  .done .bar { background: #b6bcc6; }
+  .today { position: absolute; top: 4.2rem; bottom: 0; z-index: 1; width: 2px; background: var(--danger); opacity: .7; }
 </style>
 </head>
 <body>
-<h1>タスク管理</h1>
+<header>
+  <h1>タスク管理</h1>
+  <div class="tabs" id="tabs" role="group" aria-label="表示">
+    <button type="button" data-view="inbox">Inbox</button>
+    <button type="button" data-view="list">一覧</button>
+    <button type="button" data-view="gantt">ガント</button>
+    <button type="button" data-view="history">完了一覧</button>
+  </div>
+  <button id="csv" class="plain" type="button">CSV書き出し</button>
+  <button id="quit" class="plain" type="button">終了</button>
+</header>
 
-<form id="add">
-  <input id="title" placeholder="タスク名" required>
-  <input id="due" type="date" aria-label="期限">
-  <button>追加</button>
-  <textarea id="memo" rows="2" placeholder="メモ"></textarea>
+<form id="add" class="panel">
+  <input id="title" placeholder="新しいタスク" aria-label="タスク名" required>
+  <label class="detail">開始日 <input id="start" type="date"></label>
+  <label class="detail">期限 <input id="due" type="date"></label>
+  <label class="detail">予定(人日) <input id="estimate" class="effort-input" placeholder="例: 0.1" type="number" min="0" step="any"></label>
+  <button class="primary">追加</button>
+  <textarea id="memo" class="detail" rows="1" placeholder="メモ" aria-label="メモ"></textarea>
 </form>
 
-<div class="controls">
+<div class="controls" id="controls">
   <label>状態
     <select id="filter">
       <option value="open">未完了</option>
@@ -40,18 +163,39 @@
       <option value="status">状態順</option>
     </select>
   </label>
+  <span id="total"></span>
+  <span class="hint" id="hint">階層はタスク名で Tab / Shift+Tab でも変更可(欄を抜けるのは Esc)</span>
 </div>
 
 <p id="error" role="alert"></p>
-<table>
-  <thead><tr><th>完了</th><th>タスク名</th><th>期限</th><th>状態</th><th>作成日</th><th>完了日</th></tr></thead>
-  <tbody id="list"></tbody>
-</table>
+<div class="panel scroll">
+  <table id="table">
+    <thead><tr><th>完了</th><th>タスク名</th><th>開始日</th><th>期限</th><th>状態・進捗</th><th>工数(人日)</th><th>親</th><th>作成日 / 完了日</th><th></th></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
+  <table id="inbox">
+    <thead><tr><th>完了</th><th>タスク名</th><th>開始日</th><th>期限</th><th>親のタスク</th><th></th><th></th></tr></thead>
+    <tbody id="unsorted"></tbody>
+  </table>
+  <div id="gantt"></div>
+  <table id="history" class="history">
+    <thead><tr><th>完了日</th><th>タスク名</th><th>親のタスク</th><th class="number">予定(人日)</th><th class="number">実績(人日)</th><th class="number">差(人日)</th><th>メモ</th></tr></thead>
+    <tbody id="finished"></tbody>
+  </table>
+  <p id="empty"></p>
+</div>
 
 <script>
 const STATUSES = ["未着手", "進行中", "完了"];
 const $ = id => document.getElementById(id);
 let tasks = [];
+let view = "list"; // inbox / list / gantt / history
+let rendering = false;
+let saving = Promise.resolve();
+const collapsed = new Set(); // 折りたたみ中の id
+let addingTo = null; // 子の入力欄を開いている親の id
+let childDraft = ""; // その欄に入力途中の文字。描き直しても消さない
+const inboxShown = new Set(); // Inbox に出した id。整理しても、タブを切り替えるまでは行を残す
 
 for (const s of STATUSES) $("filter").add(new Option(s, s));
 
@@ -69,6 +213,7 @@ async function api(path, method = "GET", body) {
 // 操作のたびに読み直し、ファイルを直接編集した内容も反映する
 async function run(action) {
   let message = "";
+  await saving; // 欄を離れたときの保存を先に終わらせる
   try { if (action) await action(); }
   catch (e) { message = e.message; }
   try { tasks = await api("/api/tasks"); render(); }
@@ -79,8 +224,61 @@ async function run(action) {
 
 const change = (task, body) => run(() => api(`/api/tasks/${task.id}`, "PATCH", body));
 
-// 期限なしは末尾
-const byDue = (a, b) => (a.due || "9999-99-99").localeCompare(b.due || "9999-99-99") || a.id - b.id;
+// タスク名とメモは表示の並びに影響しないので、描き直さずに保存だけする(次に押したボタンなどを消さないため)
+function saveText(task, key, input) {
+  if (rendering || input.value.trim() === task[key]) return;
+  saving = api(`/api/tasks/${task.id}`, "PATCH", { [key]: input.value })
+    .then(saved => { task[key] = input.dataset.shown = saved[key]; $("error").textContent = ""; })
+    .catch(e => { $("error").textContent = e.message; });
+}
+
+// 工数も描き直さずに保存し、合計の表示だけを更新する(次に押したボタンなどを消さないため)
+function saveEffort(task, key, input) {
+  if (rendering) return;
+  if (input.validity.badInput) { $("error").textContent = "工数は数字で入力してください"; return; }
+  const value = input.value === "" ? null : Number(input.value);
+  if (value === (task[key] ?? null)) return;
+  saving = saving.then(async () => {
+    try {
+      await api(`/api/tasks/${task.id}`, "PATCH", { [key]: value });
+      const latest = new Map((await api("/api/tasks")).map(t => [t.id, t]));
+      for (const t of tasks) {
+        const { estimate, actual, est, act, diff } = latest.get(t.id) || t;
+        Object.assign(t, { estimate, actual, est, act, diff });
+      }
+      input.value = input.dataset.shown = task[key] ?? "";
+      showEffort();
+      $("error").textContent = "";
+    } catch (e) { $("error").textContent = e.message; }
+  });
+}
+
+const signed = n => n == null ? "" : n > 0 ? `+${n}` : String(n);
+
+// 親の合計、超過の色、全体の合計を表示に反映する
+function showEffort() {
+  for (const box of document.querySelectorAll(".effort")) {
+    const task = tasks.find(t => t.id === Number(box.dataset.id));
+    if (!task) continue;
+    box.classList.toggle("over", task.diff > 0);
+    box.title = task.diff == null ? "" : `差 ${signed(task.diff)}人日`;
+    for (const key of ["est", "act"]) {
+      const text = box.querySelector(`b.${key}`);
+      if (text) text.textContent = task[key] ?? "-";
+    }
+  }
+  const sum = key => {
+    const values = tasks.filter(t => t.parent === null && t[key] != null).map(t => t[key]);
+    return values.length ? Math.round(values.reduce((a, b) => a + b) * 100) / 100 : null;
+  };
+  const est = sum("est"), act = sum("act"), diff = sum("diff");
+  $("total").hidden = est === null && act === null;
+  $("total").replaceChildren(`全体の工数: 予定 ${est ?? "-"}人日 / 実績 ${act ?? "-"}人日`,
+    ...(diff === null ? [] : [" / 差 ", el("span", { className: diff > 0 ? "over" : "", textContent: `${signed(diff)}人日` })]));
+}
+
+// from / to は期間(親は子から計算した値)。期限なしは末尾
+const byDue = (a, b) => (a.to || "9999-99-99").localeCompare(b.to || "9999-99-99") || a.id - b.id;
 const byStatus = (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || byDue(a, b);
 
 function el(tag, props = {}, ...children) {
@@ -89,54 +287,397 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function row(task, today) {
-  const done = task.status === "完了";
+const childrenOf = id => tasks.filter(t => t.parent === id);
+const countBelow = id => childrenOf(id).reduce((n, t) => n + 1 + countBelow(t.id), 0);
 
-  const check = el("input", { type: "checkbox", checked: done, ariaLabel: "完了" });
-  check.onchange = () => change(task, { status: check.checked ? "完了" : "未着手" });
+// 絞り込みと折りたたみを反映した表示順の一覧。該当する子孫がある親は残す
+function visibleRows() {
+  const filter = $("filter").value;
+  const compare = $("sort").value === "due" ? byDue : byStatus;
+  const matches = t => filter === "all" || (filter === "open" ? t.status !== "完了" : t.status === filter);
+  const walk = parent => childrenOf(parent).sort(compare).flatMap(task => {
+    const below = walk(task.id);
+    if (!below.length && !matches(task)) return [];
+    return [{ task, hasRows: below.length > 0 }, ...(collapsed.has(task.id) ? [] : below)];
+  });
+  return walk(null);
+}
 
-  const due = el("input", { type: "date", value: task.due || "", ariaLabel: "期限" });
-  const saveDue = () => {
-    if (!due.validity.badInput && due.value !== (task.due || "")) change(task, { due: due.value });
+const isParent = task => tasks.some(t => t.parent === task.id);
+
+function nameCell({ task, hasRows }, ...content) {
+  const open = !collapsed.has(task.id);
+  const toggle = el("button", { type: "button", className: "toggle", textContent: hasRows ? (open ? "▼" : "▶") : "" });
+  if (hasRows) {
+    toggle.ariaLabel = `${task.title}の子を${open ? "折りたたむ" : "開く"}`;
+    toggle.ariaExpanded = String(open);
+    toggle.dataset.key = `${task.id}:toggle`;
+    toggle.onclick = () => { open ? collapsed.add(task.id) : collapsed.delete(task.id); render(); };
+  } else {
+    toggle.disabled = true;
+    toggle.textContent = task.level > 1 ? "└" : "";
+  }
+  const cell = el("div", { className: "name" }, toggle, ...content);
+  cell.style.paddingLeft = `${(task.level - 1) * 1.5}rem`;
+  return cell;
+}
+
+// rows は表示中の一覧。渡さなければ Tab での階層変更はしない
+function titleInput(task, rows) {
+  const input = el("input", { className: "title", value: task.title, ariaLabel: "タスク名" });
+  input.dataset.key = `${task.id}:title`;
+  input.dataset.shown = task.title;
+  input.onblur = () => saveText(task, "title", input);
+  input.onkeydown = e => {
+    if (e.isComposing) return; // 日本語の変換中
+    if (e.key === "Enter" || e.key === "Escape") input.blur();
+    if (!rows || e.key !== "Tab" || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    let parent;
+    if (e.shiftKey) {
+      if (task.parent === null) return;
+      parent = tasks.find(t => t.id === task.parent).parent;
+    } else {
+      const siblings = rows.map(r => r.task).filter(t => t.parent === task.parent);
+      const above = siblings[siblings.indexOf(task) - 1];
+      if (!above) return;
+      parent = above.id;
+      collapsed.delete(parent);
+    }
+    const body = { parent };
+    if (input.value.trim() !== task.title) body.title = input.value;
+    change(task, body);
+  };
+  return input;
+}
+
+function memoInput(task) {
+  const memo = el("textarea", { className: "memo", value: task.memo, placeholder: "メモ", ariaLabel: "メモ",
+    rows: task.memo.split("\n").length });
+  memo.dataset.key = `${task.id}:memo`;
+  memo.dataset.shown = task.memo;
+  memo.onblur = () => saveText(task, "memo", memo);
+  return memo;
+}
+
+function dateInput(task, key, label) {
+  const input = el("input", { type: "date", className: key, value: task[key] || "", ariaLabel: label });
+  input.dataset.key = `${task.id}:${key}`;
+  input.classList.toggle("blank", !task[key]);
+  const save = () => {
+    if (!rendering && !input.validity.badInput && input.value !== (task[key] || "")) change(task, { [key]: input.value });
   };
   // 年を手入力する途中(0002年など)や一部だけ消した状態では保存しない
-  due.onchange = () => { if (due.value >= "2000") saveDue(); };
-  due.onblur = saveDue;
+  input.onchange = () => { if (input.value >= "2000") save(); };
+  input.onblur = save;
+  return input;
+}
 
-  const status = el("select", { ariaLabel: "状態" }, ...STATUSES.map(s => new Option(s, s)));
-  status.value = task.status;
+const dayCell = day => el("div", { className: "day", textContent: day || "" });
+
+const progress = task => el("div", { className: "progress" },
+  `${task.progress}% (${task.leaves_done}/${task.leaves})`,
+  el("progress", { max: 100, value: task.progress, ariaLabel: "進捗" }));
+
+// 完了したタスクを、完了日の新しい順に階層なしで並べる
+function historyRows() {
+  return tasks.filter(t => t.status === "完了")
+    .sort((a, b) => (b.completed || "").localeCompare(a.completed || "") || b.id - a.id)
+    .map(task => el("tr", {},
+      el("td", {}, dayCell(task.completed)),
+      el("td", { textContent: task.title }),
+      el("td", { className: "text", textContent: tasks.find(t => t.id === task.parent)?.title || "" }),
+      el("td", { className: "number", textContent: task.est ?? "" }),
+      el("td", { className: "number", textContent: task.act ?? "" }),
+      el("td", { className: task.diff > 0 ? "number over" : "number", textContent: signed(task.diff) }),
+      el("td", { className: "text", textContent: task.memo })));
+}
+
+function mark(node, task, today) {
+  const done = task.status === "完了";
+  node.classList.toggle("done", done);
+  node.classList.toggle("has-children", isParent(task));
+  node.classList.toggle("overdue", !done && task.progress < 100 && !!task.to && task.to < today);
+  return node;
+}
+
+function checkInput(task) {
+  const check = el("input", { type: "checkbox", checked: task.status === "完了", ariaLabel: "完了" });
+  check.dataset.key = `${task.id}:check`;
+  check.onchange = () => change(task, { status: check.checked ? "完了" : "未着手" });
+  return check;
+}
+
+function removeButton(task) {
+  const remove = el("button", { type: "button", className: "remove", textContent: "削除", ariaLabel: `${task.title}を削除` });
+  remove.onclick = () => {
+    const below = countBelow(task.id);
+    if (below && !confirm(`「${task.title}」と、その下の ${below} 件を削除します。よろしいですか?`)) return;
+    if (addingTo === task.id) addingTo = null;
+    run(() => api(`/api/tasks/${task.id}`, "DELETE"));
+  };
+  return remove;
+}
+
+// 親の期間は計算値なので編集させない
+const dateCells = task => [["start", task.from, "開始日"], ["due", task.to, "期限"]].map(([key, value, label]) =>
+  el("td", {}, isParent(task) ? el("span", { className: key, textContent: value || "" }) : dateInput(task, key, label)));
+
+// 親の工数は末端の合計なので編集させない
+function effortBox(task) {
+  const line = (key, stored, label) => {
+    if (isParent(task)) return el("label", {}, `${label} `, el("b", { className: key }));
+    const input = el("input", { type: "number", min: 0, step: "any", className: `effort-input ${key}`,
+      value: task[stored] ?? "", ariaLabel: `${label}工数(人日)`, placeholder: "例: 0.1" });
+    input.dataset.key = `${task.id}:${stored}`;
+    input.dataset.shown = input.value;
+    input.onblur = () => saveEffort(task, stored, input);
+    input.onkeydown = e => { if (e.key === "Enter") input.blur(); };
+    return el("label", {}, `${label} `, input);
+  };
+  const box = el("div", { className: "effort" }, line("est", "estimate", "予定"), line("act", "actual", "実績"));
+  box.dataset.id = task.id;
+  return box;
+}
+
+function row(item, rows, today) {
+  const { task } = item;
+
+  const status = el("select", { className: "status", ariaLabel: "状態" }, ...STATUSES.map(s => new Option(s, s)));
+  status.value = status.dataset.status = task.status;
+  status.dataset.key = `${task.id}:status`;
   status.onchange = () => change(task, { status: status.value });
 
-  const tr = el("tr", {},
-    el("td", {}, check),
-    el("td", {},
-      el("div", { className: "title", textContent: task.title }),
-      el("div", { className: "memo", textContent: task.memo })),
-    el("td", {}, due),
-    el("td", {}, status),
-    el("td", { textContent: task.created || "" }),
-    el("td", { textContent: task.completed || "" }));
-  tr.classList.toggle("done", done);
-  tr.classList.toggle("overdue", !done && !!task.due && task.due < today);
-  return tr;
+  return mark(el("tr", {},
+    el("td", {}, checkInput(task)),
+    el("td", {}, nameCell(item, el("div", { className: "texts" }, titleInput(task, rows), memoInput(task)))),
+    ...dateCells(task),
+    el("td", {}, status, ...(isParent(task) ? [progress(task)] : [])),
+    el("td", {}, effortBox(task)),
+    el("td", {}, parentSelect(task)),
+    el("td", {}, dayCell(task.created), dayCell(task.completed)),
+    el("td", {}, el("div", { className: "actions" }, addChildButton(task), removeButton(task)))), task, today);
+}
+
+function addChildButton(task) {
+  const button = el("button", { type: "button", className: "add-child", textContent: "＋ 子を追加", ariaLabel: `${task.title}に子を追加` });
+  button.onclick = () => {
+    if (addingTo !== task.id) childDraft = "";
+    addingTo = task.id;
+    collapsed.delete(task.id);
+    render();
+    document.querySelector(".child-title").focus();
+  };
+  return button;
+}
+
+// 親のすぐ下に出す、子の入力欄。Enter で続けて追加できる
+function addingRow(task) {
+  const input = el("input", { className: "child-title", value: childDraft, placeholder: `「${task.title}」の子タスク名`, ariaLabel: "子タスク名" });
+  input.dataset.key = "child:title";
+  input.dataset.shown = childDraft;
+  input.oninput = () => { childDraft = input.value; };
+  const add = async () => {
+    if (!input.value.trim()) return;
+    const ok = await run(() => api("/api/tasks", "POST", { title: input.value, parent: task.id }));
+    const next = document.querySelector(".child-title"); // 描き直しで新しい欄に替わっている
+    if (ok && next) { next.value = childDraft = ""; next.focus(); }
+  };
+  const close = () => { addingTo = null; childDraft = ""; render(); };
+  input.onkeydown = e => {
+    if (e.isComposing) return; // 日本語の変換中
+    if (e.key === "Enter") add();
+    if (e.key === "Escape") close();
+  };
+  const ok = el("button", { type: "button", className: "primary", textContent: "追加", onclick: add });
+  const cancel = el("button", { type: "button", className: "plain", textContent: "閉じる", onclick: close });
+  const box = el("div", { className: "name" }, input, ok, cancel);
+  box.style.paddingLeft = `${task.level * 1.5 + 1.6}rem`;
+  return el("tr", { className: "adding" }, el("td"), el("td", { colSpan: 8 }, box));
+}
+
+// まだ整理していないタスク。日付か親を決めるか、状態を進めると外れる
+const isUnsorted = t => t.status === "未着手" && !t.start && !t.due && t.parent === null && !isParent(t);
+
+function parentSelect(task) {
+  const option = t => new Option("\u3000".repeat(t.level - 1) + t.title, t.id);
+  const current = tasks.find(t => t.id === task.parent);
+  const select = el("select", { className: "parent-select", ariaLabel: "親のタスク" }, new Option("なし", ""));
+  if (current) select.add(new Option(current.title, current.id));
+  select.value = task.parent ?? "";
+  select.dataset.key = `${task.id}:parent`;
+  // 候補は開くときに作る。全行分を先に作ると、件数が多いとき重い
+  const fill = () => {
+    select.onfocus = select.onmousedown = null;
+    const below = new Set([task.id]); // 自分と子孫は選べない(tasks は親が先の順)
+    for (const t of tasks) if (below.has(t.parent)) below.add(t.id);
+    select.replaceChildren(new Option("なし", ""),
+      ...tasks.filter(t => !below.has(t.id) && (t.status !== "完了" || t === current)).map(option));
+    select.value = task.parent ?? "";
+  };
+  select.onfocus = select.onmousedown = fill;
+  select.onchange = () => {
+    const parent = select.value ? Number(select.value) : null;
+    collapsed.delete(parent);
+    change(task, { parent });
+  };
+  return select;
+}
+
+function inboxRows(today) {
+  for (const t of tasks) if (isUnsorted(t)) inboxShown.add(t.id);
+  return tasks.filter(t => inboxShown.has(t.id)).sort((a, b) => a.id - b.id).map(task => mark(el("tr", {},
+    el("td", {}, checkInput(task)),
+    el("td", {}, el("div", { className: "texts" }, titleInput(task), memoInput(task))),
+    ...dateCells(task),
+    el("td", {}, parentSelect(task)),
+    el("td", {}, el("span", { className: "sorted", textContent: isUnsorted(task) ? "" : "整理済み" })),
+    el("td", {}, removeButton(task))), task, today));
+}
+
+const dayNumber = d => Date.parse(d) / 864e5;
+const dayText = n => new Date(n * 864e5).toISOString().slice(0, 10);
+
+function chart(rows, today) {
+  const now = dayNumber(today);
+  // 日付が1つしかなければ、その1日だけを塗る
+  const spans = rows.map(({ task }) => (task.from || task.to)
+    && [dayNumber(task.from || task.to), dayNumber(task.to || task.from)]);
+  const days = [now, ...spans.filter(Boolean).flat()];
+  // 9999年のような日付で画面が固まらないよう、前後の範囲を限る
+  const first = Math.max(days.reduce((a, b) => Math.min(a, b)) - 3, now - 366);
+  const last = Math.min(days.reduce((a, b) => Math.max(a, b)) + 7, now + 731);
+  const at = n => `calc(var(--day) * ${n})`;
+
+  const months = [], dates = [];
+  for (let n = first; n <= last; n++) {
+    const [y, m, d] = dayText(n).split("-").map(Number);
+    if (n === first || d === 1) months.push({ text: `${y}/${m}`, count: 0 });
+    months.at(-1).count++;
+    const weekend = [0, 6].includes(new Date(n * 864e5).getUTCDay());
+    dates.push(el("span", { textContent: d, className: n === now ? "now" : weekend ? "weekend" : "" }));
+  }
+  const monthCells = months.map(({ text, count }) => {
+    const cell = el("span", { textContent: count > 2 ? text : "" });
+    cell.style.width = at(count);
+    return cell;
+  });
+  const header = (className, cells) =>
+    el("div", { className: "line" }, el("div", { className: "name" }), el("div", { className }, ...cells));
+
+  const lines = rows.map((item, i) => {
+    const { task } = item;
+    const track = el("div", { className: "track" });
+    track.style.width = at(last - first + 1);
+    if (spans[i]) {
+      const from = Math.max(spans[i][0], first), to = Math.min(spans[i][1], last);
+      if (from <= to) {
+        const period = [...new Set([task.from || task.to, task.to || task.from])].join(" 〜 ");
+        const bar = el("div", { className: isParent(task) ? "bar parent" : "bar", title: `${task.title} ${period}` });
+        bar.style.left = at(from - first);
+        bar.style.width = at(to - from + 1);
+        track.append(bar);
+      }
+    }
+    const title = el("div", { className: "title", textContent: task.title, title: task.title });
+    return mark(el("div", { className: "line" }, nameCell(item, title), track), task, today);
+  });
+
+  const line = el("div", { className: "today", title: `今日 ${today}` });
+  line.style.left = `calc(var(--name) + var(--day) * ${now - first + 0.5} - 1px)`;
+  return el("div", { className: "chart" }, header("days months", monthCells), header("days", dates), ...lines, line);
 }
 
 function render() {
-  const filter = $("filter").value;
   const today = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD(ローカル時刻)
-  const shown = tasks
-    .filter(t => filter === "all" || (filter === "open" ? t.status !== "完了" : t.status === filter))
-    .sort($("sort").value === "due" ? byDue : byStatus);
-  $("list").replaceChildren(...shown.map(t => row(t, today)));
+  const rows = visibleRows();
+  const old = document.activeElement;
+  const key = old?.dataset.key;
+
+  rendering = true; // 描き直しで入力欄が消えるときの blur で保存しない
+  const finished = view === "history" ? historyRows() : [];
+  const unsorted = view === "inbox" ? inboxRows(today) : [];
+  const empty = !{ inbox: unsorted, history: finished, list: rows, gantt: rows }[view].length;
+  const count = tasks.filter(isUnsorted).length;
+  for (const tab of $("tabs").children) {
+    tab.ariaPressed = String(tab.dataset.view === view);
+    if (tab.dataset.view === "inbox") tab.textContent = count ? `Inbox ${count}` : "Inbox";
+  }
+  $("add").hidden = view === "history";
+  for (const node of document.querySelectorAll("#add .detail")) node.hidden = view === "inbox";
+  $("controls").hidden = view === "history" || view === "inbox";
+  $("inbox").hidden = view !== "inbox" || empty;
+  $("hint").hidden = view !== "list";
+  $("table").hidden = view !== "list" || empty;
+  $("gantt").hidden = view !== "gantt" || empty;
+  $("history").hidden = view !== "history" || empty;
+  $("empty").hidden = !empty;
+  $("empty").textContent = view === "inbox" ? "Inboxは空です。思いついたことを上の欄に入れてください"
+    : view === "history" ? "完了したタスクはまだありません"
+    : tasks.length ? "この条件に合うタスクはありません" : "タスクはまだありません。上の欄から追加できます";
+  $("list").replaceChildren(...(view === "list" ? rows.flatMap(r =>
+    [row(r, rows, today), ...(r.task.id === addingTo ? [addingRow(r.task)] : [])]) : []));
+  $("gantt").replaceChildren(...(view === "gantt" && !empty ? [chart(rows, today)] : []));
+  $("unsorted").replaceChildren(...unsorted);
+  $("finished").replaceChildren(...finished);
+  rendering = false;
+  showEffort();
+
+  // 描き直す前と同じ欄にカーソルを戻し、入力途中の文字も引き継ぐ
+  const next = key && document.querySelector(`[data-key="${key}"]`);
+  if (!next) return;
+  if (next.matches(".title, .memo, .child-title")) {
+    if (old.value !== old.dataset.shown) next.value = old.value;
+    next.focus();
+    next.setSelectionRange(old.selectionStart, old.selectionEnd);
+  } else {
+    if (next.matches(".effort-input") && old.value !== old.dataset.shown) next.value = old.value;
+    next.focus();
+  }
 }
 
 $("add").onsubmit = async e => {
   e.preventDefault();
-  const body = { title: $("title").value, due: $("due").value, memo: $("memo").value };
+  if (view === "inbox") { // タスク名だけで続けて追加する。隠れている欄の内容は送らない
+    if (await run(() => api("/api/tasks", "POST", { title: $("title").value }))) $("title").value = "";
+    return;
+  }
+  const body = { title: $("title").value, start: $("start").value, due: $("due").value, memo: $("memo").value,
+    estimate: $("estimate").value === "" ? null : Number($("estimate").value) };
   if (await run(() => api("/api/tasks", "POST", body))) e.target.reset();
 };
 $("filter").onchange = $("sort").onchange = render;
-window.onfocus = () => { if (!$("list").contains(document.activeElement)) run(); };
+$("tabs").onclick = async e => {
+  if (!e.target.dataset.view) return;
+  await saving;
+  view = e.target.dataset.view;
+  inboxShown.clear();
+  addingTo = null;
+  childDraft = "";
+  await run(); // 前の画面のエラーを消し、最新の内容を出す
+  if (view === "inbox") $("title").focus();
+  const line = document.querySelector(".today");
+  if (line) { // 今日が見える位置から始める
+    const box = $("gantt"), name = box.querySelector(".name").offsetWidth;
+    box.scrollLeft = line.offsetLeft - name - (box.clientWidth - name) / 3;
+  }
+};
+$("csv").onclick = () => run(async () => {
+  await saving;
+  const res = await fetch("/api/export.csv");
+  if (!res.ok) throw new Error((await res.json()).error);
+  const url = URL.createObjectURL(await res.blob());
+  el("a", { href: url, download: "tasks.csv" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+$("quit").onclick = async () => {
+  await saving;
+  try { await api("/api/quit", "POST", {}); }
+  catch (e) { $("error").textContent = e.message; return; }
+  window.onfocus = null;
+  document.body.replaceChildren(el("p", { textContent: "終了しました。このタブは閉じてください。" }));
+};
+window.onfocus = () => { if (!document.activeElement.closest("tbody")) run(); };
 run();
 </script>
 </body>

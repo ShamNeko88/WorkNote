@@ -1,4 +1,5 @@
 """ローカル専用のWebサーバー。起動: python server.py"""
+import http.client
 import json
 import sys
 import threading
@@ -10,6 +11,7 @@ import store
 
 HOST = "127.0.0.1"
 PORT = 8765
+APP = {"app": "AI-TaskManager"}
 INDEX = Path(__file__).resolve().parent / "web" / "index.html"
 LOCK = threading.Lock()
 
@@ -21,7 +23,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/tasks":
-            self._run(store.load)
+            self._run(store.view)
+        elif self.path == "/api/export.csv":
+            self._run(store.to_csv, lambda body: self._send(200, body, "text/csv; charset=utf-8"))
+        elif self.path == "/api/ping":
+            self._json(200, APP)
         else:
             self._json(404, {"error": "見つかりません"})
 
@@ -29,13 +35,17 @@ class Handler(BaseHTTPRequestHandler):
         self._read_body()
         if not self._local_request():
             return
+        if self.path == "/api/quit":
+            self._quit()
+            return
         if self.path != "/api/tasks":
             self._json(404, {"error": "見つかりません"})
             return
 
         def add():
             body = self._body()
-            return store.add(body.get("title"), body.get("due"), body.get("memo", ""))
+            return store.add(body.get("title"), body.get("due"), body.get("memo", ""),
+                             body.get("start"), body.get("parent"), body.get("estimate"))
 
         self._run(add)
 
@@ -43,11 +53,30 @@ class Handler(BaseHTTPRequestHandler):
         self._read_body()
         if not self._local_request():
             return
-        prefix, _, task_id = self.path.rpartition("/")
-        if prefix != "/api/tasks" or not task_id.isdecimal():
-            self._json(404, {"error": "見つかりません"})
+        task_id = self._task_id()
+        if task_id is not None:
+            self._run(lambda: store.update(task_id, self._body()))
+
+    def do_DELETE(self):
+        self._read_body()
+        if not self._local_request():
             return
-        self._run(lambda: store.update(int(task_id), self._body()))
+        task_id = self._task_id()
+        if task_id is not None:
+            self._run(lambda: store.delete(task_id))
+
+    def _task_id(self):
+        prefix, _, task_id = self.path.rpartition("/")
+        if prefix == "/api/tasks" and task_id.isdecimal():
+            return int(task_id)
+        self._json(404, {"error": "見つかりません"})
+        return None
+
+    def _quit(self):
+        self._json(200, {"ok": True})
+        # 保存中なら終わるのを待ってから止める
+        with LOCK:
+            self.server.shutdown()
 
     def _local_request(self):
         """他サイトのページ経由でのアクセスを拒否する。"""
@@ -74,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("JSONオブジェクトで送ってください")
         return body
 
-    def _run(self, action):
+    def _run(self, action, respond=None):
         try:
             with LOCK:
                 result = action()
@@ -83,7 +112,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError) as e:
             self._json(400, {"error": str(e)})
         else:
-            self._json(200, result)
+            if respond:
+                respond(result)
+            else:
+                self._json(200, result)
 
     def _json(self, code, data):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -103,12 +135,50 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = False
 
 
-if __name__ == "__main__":
-    with Server((HOST, PORT), Handler) as server:
-        print(f"http://{HOST}:{PORT} を開いてください(終了は Ctrl+C)")
-        if "--open" in sys.argv:
-            webbrowser.open(f"http://{HOST}:{PORT}")
+def log_to_file():
+    """pythonw には標準出力がなく、そのままではログ出力で落ちるためファイルに書く。"""
+    path = store.DATA_FILE.with_name("app.log")
+    path.parent.mkdir(exist_ok=True)
+    sys.stdout = sys.stderr = open(path, "a", encoding="utf-8", buffering=1)
+
+
+def already_running(port):
+    """そのポートで動いているのが、このアプリかどうか。"""
+    conn = http.client.HTTPConnection(HOST, port, timeout=3)
+    try:
+        conn.request("GET", "/api/ping")
+        return json.loads(conn.getresponse().read()) == APP
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
+def main(port=PORT, open_browser=False):
+    if sys.stderr is None:
+        log_to_file()
+    url = f"http://{HOST}:{port}"
+    try:
+        server = Server((HOST, port), Handler)
+    except OSError as e:
+        if not already_running(port):
+            print(f"起動できません。ポート {port} を別のアプリが使っている可能性があります: {e}",
+                  file=sys.stderr)
+            return 1
+        print(f"すでに起動しています: {url}")
+        if open_browser:
+            webbrowser.open(url)
+        return 0
+    with server:
+        print(f"{url} を開いてください(終了は画面の「終了」か Ctrl+C)")
+        if open_browser:
+            webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(open_browser="--open" in sys.argv))
