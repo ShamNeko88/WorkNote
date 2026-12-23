@@ -412,7 +412,8 @@ function removeButton(task) {
   const remove = el("button", { type: "button", className: "remove", textContent: "削除", ariaLabel: `${task.title}を削除` });
   remove.onclick = () => {
     const below = countBelow(task.id);
-    if (below && !confirm(`「${task.title}」と、その下の ${below} 件を削除します。よろしいですか?`)) return;
+    const target = below ? `「${task.title}」と、その下の ${below} 件` : `「${task.title}」`;
+    if (!confirm(`${target}を削除します。よろしいですか?`)) return;
     if (addingTo === task.id) addingTo = null;
     run(() => api(`/api/tasks/${task.id}`, "DELETE"));
   };
