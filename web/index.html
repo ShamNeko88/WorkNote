@@ -94,10 +94,13 @@
   .adding .name { align-items: center; gap: .5rem; }
   .child-title { flex: 1; min-width: 12rem; border: 1px solid var(--accent); border-radius: 7px; padding: .3rem .6rem; background: #fff; }
   .effort { color: var(--muted); font-size: .87em; white-space: nowrap; }
-  .effort label { display: block; }
+  .effort > div { display: flex; align-items: center; gap: .25rem; min-height: 1.7rem; }
+  .effort > div + div { margin-top: .4rem; }
+  .step { flex: none; width: 1.6rem; height: 1.6rem; padding: 0; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: var(--text); line-height: 1; }
+  .step:hover { background: #dbeafe; }
   .effort-input { width: 4.2rem; appearance: textfield; }
   .effort-input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-  .effort .effort-input { border: 1px solid #d1d5db; border-radius: 5px; padding: 0 .35rem; background: #fff; color: var(--text); text-align: right; }
+  .effort .effort-input { width: 3.8rem; height: 1.6rem; border: 1px solid #d1d5db; border-radius: 5px; padding: 0 .35rem; background: #fff; color: var(--text); text-align: right; }
   .effort-input::placeholder { color: #b6bcc6; opacity: 1; }
   .effort b { display: inline-block; min-width: 2.6rem; font-weight: 600; text-align: right; }
   .effort.over .act, .over { color: var(--danger) !important; font-weight: 600; }
@@ -237,8 +240,9 @@ function saveEffort(task, key, input) {
   if (rendering) return;
   if (input.validity.badInput) { $("error").textContent = "工数は数字で入力してください"; return; }
   const value = input.value === "" ? null : Number(input.value);
-  if (value === (task[key] ?? null)) return;
+  const sent = input.value;
   saving = saving.then(async () => {
+    if (value === (task[key] ?? null)) return; // ボタンの連打に備え、前の保存が済んでから比べる
     try {
       await api(`/api/tasks/${task.id}`, "PATCH", { [key]: value });
       const latest = new Map((await api("/api/tasks")).map(t => [t.id, t]));
@@ -246,7 +250,8 @@ function saveEffort(task, key, input) {
         const { estimate, actual, est, act, diff } = latest.get(t.id) || t;
         Object.assign(t, { estimate, actual, est, act, diff });
       }
-      input.value = input.dataset.shown = task[key] ?? "";
+      input.dataset.shown = task[key] ?? "";
+      if (input.value === sent) input.value = input.dataset.shown; // 保存中に変わった値は戻さない
       showEffort();
       $("error").textContent = "";
     } catch (e) { $("error").textContent = e.message; }
@@ -427,14 +432,26 @@ const dateCells = task => [["start", task.from, "開始日"], ["due", task.to, "
 // 親の工数は末端の合計なので編集させない
 function effortBox(task) {
   const line = (key, stored, label) => {
-    if (isParent(task)) return el("label", {}, `${label} `, el("b", { className: key }));
+    if (isParent(task)) return el("div", {}, label, el("b", { className: key }));
     const input = el("input", { type: "number", min: 0, step: "any", className: `effort-input ${key}`,
       value: task[stored] ?? "", ariaLabel: `${label}工数(人日)`, placeholder: "例: 0.1" });
     input.dataset.key = `${task.id}:${stored}`;
     input.dataset.shown = input.value;
     input.onblur = () => saveEffort(task, stored, input);
     input.onkeydown = e => { if (e.key === "Enter") input.blur(); };
-    return el("label", {}, `${label} `, input);
+    // 0.1人日ずつ増減して、すぐ保存する
+    const step = (sign, text, name) => {
+      const button = el("button", { type: "button", className: "step", textContent: text, ariaLabel: `${label}工数を0.1${name}` });
+      button.dataset.key = `${task.id}:${stored}:${name}`;
+      button.onclick = () => {
+        if (sign < 0 && input.value === "") return;
+        const next = Math.round(Number(input.value) * 100 + sign * 10) / 100;
+        input.value = Math.min(Math.max(next, 0), 99999);
+        saveEffort(task, stored, input);
+      };
+      return button;
+    };
+    return el("div", {}, label, step(-1, "−", "減らす"), input, step(1, "＋", "増やす"));
   };
   const box = el("div", { className: "effort" }, line("est", "estimate", "予定"), line("act", "actual", "実績"));
   box.dataset.id = task.id;
