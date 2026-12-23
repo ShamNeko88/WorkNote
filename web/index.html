@@ -32,7 +32,7 @@
   form input, form textarea, .controls select { border: 1px solid #d1d5db; border-radius: 7px; padding: .35rem .6rem; background: #fff; }
   form label, .controls label { color: var(--muted); font-size: .9em; }
   form label input, .controls select { color: var(--text); }
-  #title { flex: 2 1 14rem; }
+  #title { flex: 2 1 12rem; }
   #memo { flex: 1 1 100%; resize: vertical; field-sizing: content; }
   .primary { border: 0; border-radius: 7px; padding: .4rem 1.2rem; background: var(--accent); color: #fff; font-weight: 600; }
   .primary:hover { background: #1d4ed8; }
@@ -84,17 +84,25 @@
   .history td > .day { margin-top: 0; line-height: 1.7; }
   .history th:first-child { width: 8rem; }
   .parent-select { width: 8rem; padding: .15rem .3rem; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; }
-  .add-child { border: 0; border-radius: 5px; padding: .15rem .5rem; background: none; color: var(--accent); font-size: .87em; white-space: nowrap; }
-  .add-child:hover { background: #dbeafe; }
-  .actions { display: flex; flex-direction: column; align-items: flex-start; }
+  .actions { display: flex; justify-content: flex-end; }
+  .actions > button { width: 1.8rem; height: 1.8rem; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+  .actions > button:hover { background: #dbeafe; }
+  .actions > .add-child { color: var(--accent); }
+  /* 「・・・」のメニュー。位置は開くときに決める */
+  .menu { position: fixed; inset: auto; width: 14rem; margin: 0; padding: .7rem .8rem; border: 1px solid #d1d5db; border-radius: 8px;
+    background: #fff; color: var(--muted); font-size: .9em; box-shadow: 0 4px 12px #0002; }
+  .menu > * { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+  .menu > .remove { margin: 0 0 0 auto; color: var(--danger); }
   .has-children .title { font-weight: 600; }
   .toggle:disabled { cursor: default; background: none; }
   .adding td { background: #eff6ff; }
   .adding .name { align-items: center; gap: .5rem; }
   .child-title { flex: 1; min-width: 12rem; border: 1px solid var(--accent); border-radius: 7px; padding: .3rem .6rem; background: #fff; }
-  .effort { color: var(--muted); font-size: .87em; white-space: nowrap; }
-  .effort > div { display: flex; align-items: center; gap: .25rem; min-height: 1.7rem; }
-  .effort > div + div { margin-top: .4rem; }
+  /* 上下2段の欄(期間と工数) */
+  .pair { color: var(--muted); font-size: .87em; white-space: nowrap; }
+  .pair > div { display: flex; align-items: center; gap: .25rem; min-height: 1.7rem; }
+  .pair input { color: var(--text); }
+  .pair > div + div { margin-top: .4rem; }
   .step { flex: none; width: 1.6rem; height: 1.6rem; padding: 0; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: var(--text); line-height: 1; }
   .step:hover { background: #dbeafe; }
   .effort-input { width: 4.2rem; appearance: textfield; }
@@ -110,6 +118,7 @@
 
   /* ガント。1日の幅は --day、名前の列幅は --name */
   #gantt { --day: 1.6rem; --name: 16rem; overflow: auto hidden; }
+  @media (max-width: 1000px) { #gantt { --name: 11rem; } }
   .chart { position: relative; width: max-content; }
   .line { display: flex; height: 2.1rem; line-height: 2.1rem; border-bottom: 1px solid var(--line); }
   .line:last-of-type { border-bottom: 0; }
@@ -174,7 +183,7 @@
 <p id="error" role="alert"></p>
 <div class="panel scroll">
   <table id="table">
-    <thead><tr><th>完了</th><th>タスク名</th><th>開始日</th><th>期限</th><th>状態・進捗</th><th>工数(人日)</th><th>親</th><th>作成日 / 完了日</th><th></th></tr></thead>
+    <thead><tr><th>完了</th><th>タスク名</th><th>期間</th><th>状態・進捗</th><th>工数(人日)</th><th></th></tr></thead>
     <tbody id="list"></tbody>
   </table>
   <table id="inbox">
@@ -427,8 +436,13 @@ function removeButton(task) {
 }
 
 // 親の期間は計算値なので編集させない
-const dateCells = task => [["start", task.from, "開始日"], ["due", task.to, "期限"]].map(([key, value, label]) =>
-  el("td", {}, isParent(task) ? el("span", { className: key, textContent: value || "" }) : dateInput(task, key, label)));
+const dateFields = task => [["start", task.from, "開始日"], ["due", task.to, "期限"]].map(([key, value, label]) =>
+  isParent(task) ? el("span", { className: key, textContent: value || "" }) : dateInput(task, key, label));
+
+function periodBox(task) {
+  const [start, due] = dateFields(task);
+  return el("div", { className: "pair" }, el("div", {}, "開始", start), el("div", {}, "期限", due));
+}
 
 // 親の工数は末端の合計なので編集させない
 function effortBox(task) {
@@ -454,7 +468,7 @@ function effortBox(task) {
     };
     return el("div", {}, label, step(-1, "−", "減らす"), input, step(1, "＋", "増やす"));
   };
-  const box = el("div", { className: "effort" }, line("est", "estimate", "予定"), line("act", "actual", "実績"));
+  const box = el("div", { className: "pair effort" }, line("est", "estimate", "予定"), line("act", "actual", "実績"));
   box.dataset.id = task.id;
   return box;
 }
@@ -470,16 +484,36 @@ function row(item, rows, today) {
   return mark(el("tr", {},
     el("td", {}, checkInput(task)),
     el("td", {}, nameCell(item, el("div", { className: "texts" }, titleInput(task, rows), memoInput(task)))),
-    ...dateCells(task),
+    el("td", {}, periodBox(task)),
     el("td", {}, status, ...(isParent(task) ? [progress(task)] : [])),
     el("td", {}, effortBox(task)),
-    el("td", {}, parentSelect(task)),
-    el("td", {}, dayCell(task.created), dayCell(task.completed)),
-    el("td", {}, el("div", { className: "actions" }, addChildButton(task), removeButton(task)))), task, today);
+    el("td", {}, el("div", { className: "actions" }, addChildButton(task), ...moreMenu(task)))), task, today);
+}
+
+// たまにしか使わないものを入れる「・・・」ボタンとメニュー
+function moreMenu(task) {
+  const parent = parentSelect(task);
+  parent.dataset.key = `${task.id}:more`; // 描き直すとメニューは閉じるので、カーソルはボタンに戻す
+  const info = (label, value) => el("div", {}, label, el("span", { textContent: value || "-" }));
+  const menu = el("div", { className: "menu", popover: "auto" },
+    el("label", {}, "親", parent), info("作成日", task.created), info("完了日", task.completed), removeButton(task));
+  const button = el("button", { type: "button", textContent: "⋯", title: "その他", ariaLabel: `${task.title}のその他の操作` });
+  button.dataset.key = `${task.id}:more`;
+  button.popoverTargetElement = menu;
+  menu.onbeforetoggle = e => {
+    if (e.newState !== "open") return;
+    const box = button.getBoundingClientRect();
+    const page = document.documentElement;
+    const up = box.bottom > page.clientHeight / 2; // 画面の下半分なら上に開く
+    menu.style.right = `${page.clientWidth - box.right}px`;
+    menu.style.top = up ? "auto" : `${box.bottom + 4}px`;
+    menu.style.bottom = up ? `${page.clientHeight - box.top + 4}px` : "auto";
+  };
+  return [button, menu];
 }
 
 function addChildButton(task) {
-  const button = el("button", { type: "button", className: "add-child", textContent: "＋ 子を追加", ariaLabel: `${task.title}に子を追加` });
+  const button = el("button", { type: "button", className: "add-child", textContent: "＋", title: "子を追加", ariaLabel: `${task.title}に子を追加` });
   button.onclick = () => {
     if (addingTo !== task.id) childDraft = "";
     addingTo = task.id;
@@ -512,7 +546,7 @@ function addingRow(task) {
   const cancel = el("button", { type: "button", className: "plain", textContent: "閉じる", onclick: close });
   const box = el("div", { className: "name" }, input, ok, cancel);
   box.style.paddingLeft = `${task.level * 1.5 + 1.6}rem`;
-  return el("tr", { className: "adding" }, el("td"), el("td", { colSpan: 8 }, box));
+  return el("tr", { className: "adding" }, el("td"), el("td", { colSpan: 5 }, box));
 }
 
 // まだ整理していないタスク。日付か親を決めるか、状態を進めると外れる
@@ -548,7 +582,7 @@ function inboxRows(today) {
   return tasks.filter(t => inboxShown.has(t.id)).sort((a, b) => a.id - b.id).map(task => mark(el("tr", {},
     el("td", {}, checkInput(task)),
     el("td", {}, el("div", { className: "texts" }, titleInput(task), memoInput(task))),
-    ...dateCells(task),
+    ...dateFields(task).map(field => el("td", {}, field)),
     el("td", {}, parentSelect(task)),
     el("td", {}, el("span", { className: "sorted", textContent: isUnsorted(task) ? "" : "整理済み" })),
     el("td", {}, removeButton(task))), task, today));
@@ -662,8 +696,11 @@ function chart(rows, today) {
     ...lines, line);
 }
 
+const localToday = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD(ローカル時刻)
+let shownDay = ""; // 最後に描いた日付
+
 function render() {
-  const today = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD(ローカル時刻)
+  const today = shownDay = localToday();
   const rows = visibleRows();
   const old = document.activeElement;
   const key = old?.dataset.key;
@@ -750,7 +787,15 @@ $("quit").onclick = async () => {
   window.onfocus = null;
   document.body.replaceChildren(el("p", { textContent: "終了しました。このタブは閉じてください。" }));
 };
-window.onfocus = () => { if (!document.activeElement.closest("tbody")) run(); };
+// メニューは画面に固定で出すので、動かしたら閉じる
+window.onscroll = window.onresize = () => document.querySelector(".menu:popover-open")?.hidePopover();
+window.onfocus = async () => {
+  if (document.activeElement.closest("tbody")) return;
+  // 変わっていなければ描き直さない。描き直すと、ウィンドウに戻った最初のクリックが効かなくなるため
+  try { if (shownDay === localToday() && JSON.stringify(await api("/api/tasks")) === JSON.stringify(tasks)) return; }
+  catch { /* エラーは run で表示する */ }
+  run();
+};
 run();
 </script>
 </body>
