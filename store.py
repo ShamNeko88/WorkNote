@@ -32,7 +32,7 @@ def load():
 
 
 def _check_stored(task):
-    """手やAIで直接編集したファイルの誤りを、壊れた表示になる前に知らせる。"""
+    """直接編集したファイルの誤りを、壊れた表示になる前に知らせる。"""
     if not isinstance(task, dict) or any(key not in task for key in KEYS):
         raise ValueError(f"tasks.json に項目が足りないタスクがあります: {task}")
     if not isinstance(task["id"], int) or task["status"] not in STATUSES:
