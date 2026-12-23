@@ -122,12 +122,15 @@
   .days.months span { padding-left: .4rem; text-align: left; font-weight: 600; border-left: 1px solid var(--line); }
   .days .weekend { background: #f3f4f6; }
   .days .now { background: var(--danger); color: #fff; font-weight: 600; }
+  .days.weeks span { border-left: 1px solid var(--line); }
+  .days .heavy { background: #fee2e2; color: var(--danger); font-weight: 600; }
+  .load-name { padding-left: .5rem; color: var(--muted); font-size: .85em; }
   .track { position: relative; background: repeating-linear-gradient(to right, #f0f1f3 0 1px, transparent 1px var(--day)); }
   .bar { position: absolute; top: .5rem; height: 1.1rem; border-radius: 5px; background: #3b82f6; }
   .bar.parent { top: .75rem; height: .6rem; border-radius: 3px; background: #475569; }
   .overdue .bar:not(.parent) { background: #dc2626; }
   .done .bar { background: #b6bcc6; }
-  .today { position: absolute; top: 4.2rem; bottom: 0; z-index: 1; width: 2px; background: var(--danger); opacity: .7; }
+  .today { position: absolute; top: 8.4rem; bottom: 0; z-index: 1; width: 2px; background: var(--danger); opacity: .7; }
 </style>
 </head>
 <body>
@@ -554,32 +557,84 @@ function inboxRows(today) {
 const dayNumber = d => Date.parse(d) / 864e5;
 const dayText = n => new Date(n * 864e5).toISOString().slice(0, 10);
 
+const weekday = n => (n + 3) % 7; // 月曜が0。5と6が土日
+const isWeekend = n => weekday(n) >= 5;
+const round2 = n => Math.round(n * 100) / 100;
+
+function countWorkdays(from, to) {
+  const weeks = Math.floor((to - from + 1) / 7);
+  let count = weeks * 5;
+  for (let n = from + weeks * 7; n <= to; n++) if (!isWeekend(n)) count++;
+  return count;
+}
+
+// 未完了の残り工数(予定 - 実績)を、今日以降の平日に均等に割り振る。親は末端の合計なので数えない
+function workload(now) {
+  const days = new Map(), weeks = new Map();
+  let skipped = 0; // 期限か予定がない、または予定を使い切っていて、残りが分からない件数
+  for (const task of tasks) {
+    if (task.status === "完了" || isParent(task)) continue;
+    const rest = round2((task.est ?? 0) - (task.act ?? 0));
+    if (!task.due || rest <= 0) { skipped++; continue; }
+    let from = Math.max(now, task.start ? dayNumber(task.start) : now), to = dayNumber(task.due);
+    if (to < now) { // 期限切れは今日(土日なら次の月曜)に載せる
+      while (isWeekend(from)) from++;
+      to = from;
+    }
+    const workdays = countWorkdays(from, to);
+    const share = rest / (workdays || to - from + 1); // 土日だけの期間なら土日に載せる
+    const end = Math.min(to, now + 740); // 9999年のような期限で固まらないよう、表示範囲の少し先まで
+    for (let n = from; n <= end; n++) {
+      if (workdays && isWeekend(n)) continue;
+      const monday = n - weekday(n);
+      days.set(n, (days.get(n) || 0) + share);
+      weeks.set(monday, (weeks.get(monday) || 0) + share);
+    }
+  }
+  return { days, weeks, skipped };
+}
+
 function chart(rows, today) {
   const now = dayNumber(today);
+  const load = workload(now);
   // 日付が1つしかなければ、その1日だけを塗る
   const spans = rows.map(({ task }) => (task.from || task.to)
     && [dayNumber(task.from || task.to), dayNumber(task.to || task.from)]);
-  const days = [now, ...spans.filter(Boolean).flat()];
+  const days = [now, ...spans.filter(Boolean).flat(), ...load.days.keys()];
   // 9999年のような日付で画面が固まらないよう、前後の範囲を限る
   const first = Math.max(days.reduce((a, b) => Math.min(a, b)) - 3, now - 366);
   const last = Math.min(days.reduce((a, b) => Math.max(a, b)) + 7, now + 731);
   const at = n => `calc(var(--day) * ${n})`;
 
-  const months = [], dates = [];
+  const months = [], dates = [], weeks = [], loads = [];
   for (let n = first; n <= last; n++) {
     const [y, m, d] = dayText(n).split("-").map(Number);
     if (n === first || d === 1) months.push({ text: `${y}/${m}`, count: 0 });
     months.at(-1).count++;
-    const weekend = [0, 6].includes(new Date(n * 864e5).getUTCDay());
-    dates.push(el("span", { textContent: d, className: n === now ? "now" : weekend ? "weekend" : "" }));
+    dates.push(el("span", { textContent: d, className: n === now ? "now" : isWeekend(n) ? "weekend" : "" }));
+
+    // 上限は1日1人日。土日は0
+    const amount = round2(load.days.get(n) || 0);
+    loads.push(el("span", { textContent: amount ? (amount < 10 ? amount : Math.round(amount)) : "",
+      className: amount > (isWeekend(n) ? 0 : 1) ? "heavy" : isWeekend(n) ? "weekend" : "" }));
+    if (n === first || weekday(n) === 0) weeks.push({ monday: n - weekday(n), count: 0 });
+    weeks.at(-1).count++;
   }
   const monthCells = months.map(({ text, count }) => {
     const cell = el("span", { textContent: count > 2 ? text : "" });
     cell.style.width = at(count);
     return cell;
   });
-  const header = (className, cells) =>
-    el("div", { className: "line" }, el("div", { className: "name" }), el("div", { className }, ...cells));
+  const weekCells = weeks.map(({ monday, count }) => {
+    const total = round2(load.weeks.get(monday) || 0);
+    const limit = countWorkdays(Math.max(monday, now), monday + 6); // 今週は残りの平日だけ
+    const cell = el("span", { textContent: total && count > 2 ? `${total} / ${limit}` : "", className: total && total > limit ? "heavy" : "" });
+    cell.style.width = at(count);
+    return cell;
+  });
+  const header = (className, cells, label = "", title = "") => el("div", { className: "line" },
+    el("div", { className: "name load-name", textContent: label, title }), el("div", { className }, ...cells));
+  const skipped = load.skipped ? `(計算外 ${load.skipped}件)` : "";
 
   const lines = rows.map((item, i) => {
     const { task } = item;
@@ -601,7 +656,10 @@ function chart(rows, today) {
 
   const line = el("div", { className: "today", title: `今日 ${today}` });
   line.style.left = `calc(var(--name) + var(--day) * ${now - first + 0.5} - 1px)`;
-  return el("div", { className: "chart" }, header("days months", monthCells), header("days", dates), ...lines, line);
+  return el("div", { className: "chart" }, header("days months", monthCells), header("days", dates),
+    header("days weeks", weekCells, "負荷・週(人日 / 上限)", "未完了の残り工数を、期限までの平日に均等に割り振った目安"),
+    header("days", loads, `負荷・日${skipped}`, "計算外: 期限か予定工数がない、または実績が予定に達している未完了タスク"),
+    ...lines, line);
 }
 
 function render() {
