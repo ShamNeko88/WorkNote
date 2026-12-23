@@ -36,7 +36,6 @@
   #memo { flex: 1 1 100%; resize: vertical; field-sizing: content; }
   .primary { border: 0; border-radius: 7px; padding: .4rem 1.2rem; background: var(--accent); color: #fff; font-weight: 600; }
   .primary:hover { background: #1d4ed8; }
-  .hint { margin-left: auto; color: var(--muted); font-size: .85em; }
   #error { margin: 0 0 1rem; padding: .6rem .9rem; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2; color: var(--danger); }
   #error:empty { display: none; }
   #empty { margin: 0; padding: 2.5rem 1rem; text-align: center; color: var(--muted); }
@@ -167,7 +166,6 @@
     </select>
   </label>
   <span id="total"></span>
-  <span class="hint" id="hint">階層はタスク名で Tab / Shift+Tab でも変更可(欄を抜けるのは Esc)</span>
 </div>
 
 <p id="error" role="alert"></p>
@@ -625,7 +623,6 @@ function render() {
   for (const node of document.querySelectorAll("#add .detail")) node.hidden = view === "inbox";
   $("controls").hidden = view === "history" || view === "inbox";
   $("inbox").hidden = view !== "inbox" || empty;
-  $("hint").hidden = view !== "list";
   $("table").hidden = view !== "list" || empty;
   $("gantt").hidden = view !== "gantt" || empty;
   $("history").hidden = view !== "history" || empty;
