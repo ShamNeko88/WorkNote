@@ -11,7 +11,7 @@ import store
 
 HOST = "127.0.0.1"
 PORT = 8765
-APP = {"app": "AI-TaskManager"}
+APP = {"app": "WorkNote"}
 INDEX = Path(__file__).resolve().parent / "web" / "index.html"
 LOCK = threading.Lock()
 

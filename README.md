@@ -1,6 +1,12 @@
-# タスク管理
+# WorkNote
 
-ローカルで動くタスク管理ツール。Python 3.11以上、追加インストール不要。
+仕事のタスクを手元のPCで管理するツール。Python 3.11以上、追加インストール不要。
+
+## 方針
+
+- 画面の操作だけで使える。AIや外部サービスとの連携は前提にしない
+- データはPC内のファイルに保存する。エディタやAIで直接編集してもよい
+- 機能は増やしすぎず、シンプルに保つ
 
 ## 起動
 
@@ -40,9 +46,10 @@
 - server.py : Webサーバー
 - web/index.html : 画面
 - data/app.log : 動作ログ(start-app.bat か自動起動のとき)
+- start-claude.bat : このフォルダで Claude Code を開く(任意。なくても使える)
 - tests : テスト。`python -m unittest discover tests` で実行
 
-## データ形式(AI向け)
+## データ形式
 
 tasks.json はUTF-8のJSON配列。1件が1タスク。
 
