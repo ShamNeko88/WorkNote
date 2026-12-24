@@ -70,6 +70,18 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("DELETE", "/api/tasks/1")[0], 404)
         self.assertEqual(self.request("DELETE", "/api/tasks/x")[0], 404)
 
+    def test_file_api(self):
+        file = {"name": "手順書", "category": "開発", "location": '"C:\\a b\\x.txt"', "summary": ""}
+        status, body = self.request("POST", "/api/files", file)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {**file, "id": 1, "location": "C:\\a b\\x.txt"})
+        self.assertEqual(self.request("PATCH", "/api/files/1", {"summary": "s"})[0], 200)
+        self.assertEqual(json.loads(self.request("GET", "/api/files")[1])[0]["summary"], "s")
+        self.assertEqual(self.request("PATCH", "/api/files/1", {"name": " "})[0], 400)
+        self.assertEqual(self.request("DELETE", "/api/files/1", Origin="http://example.com")[0], 403)
+        self.assertEqual(self.request("DELETE", "/api/files/1")[0], 200)
+        self.assertEqual(self.request("DELETE", "/api/files/1")[0], 404)
+
     def test_csv(self):
         status, body = self.request("GET", "/api/export.csv")
         self.assertEqual(status, 200)

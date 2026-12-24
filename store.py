@@ -66,26 +66,31 @@ def _check_relations(tasks):
 
 
 def _save(tasks):
-    DATA_FILE.parent.mkdir(exist_ok=True)
-    if DATA_FILE.exists():
-        shutil.copyfile(DATA_FILE, DATA_FILE.with_suffix(".json.bak"))
-        _backup_daily()
-    # 一時ファイルに書いてから置き換え、書き込み途中の破損を防ぐ
-    tmp = DATA_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(tasks, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, DATA_FILE)
+    save_json(DATA_FILE, tasks)
 
 
-def _backup_daily():
-    """その日の最初の保存前の内容を残す。古いものは BACKUP_DAYS 個を超えた分だけ消す。"""
-    folder = DATA_FILE.parent / "backup"
-    path = folder / f"tasks-{date.today().isoformat()}.json"
+def save_json(path, items):
+    """バックアップを取ってから保存する。資料(files.py)でも使う。"""
+    path.parent.mkdir(exist_ok=True)
     if path.exists():
+        shutil.copyfile(path, path.with_suffix(".json.bak"))
+        _backup_daily(path)
+    # 一時ファイルに書いてから置き換え、書き込み途中の破損を防ぐ
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _backup_daily(path):
+    """その日の最初の保存前の内容を残す。古いものは BACKUP_DAYS 個を超えた分だけ消す。"""
+    folder = path.parent / "backup"
+    backup = folder / f"{path.stem}-{date.today().isoformat()}.json"
+    if backup.exists():
         return
     folder.mkdir(exist_ok=True)
-    shutil.copyfile(DATA_FILE, path)
+    shutil.copyfile(path, backup)
     # 名前が日付のものだけを対象にし、手で置いたファイルは消さない
-    for old in sorted(folder.glob("tasks-????-??-??.json"))[:-BACKUP_DAYS]:
+    for old in sorted(folder.glob(f"{path.stem}-????-??-??.json"))[:-BACKUP_DAYS]:
         old.unlink()
 
 

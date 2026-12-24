@@ -22,12 +22,16 @@
   /* 上部 */
   header, form, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1rem; }
   h1 { font-size: 1.25rem; margin: 0 .75rem 0 0; }
-  .tabs { display: flex; padding: 3px; border-radius: 9px; background: #e5e7eb; }
+  /* タスクと資料の切り替え。右のボタンは端に寄せる */
+  .modes { display: flex; gap: .3rem; margin-right: auto; }
+  .modes button { border: 0; border-bottom: 3px solid transparent; padding: .3rem .8rem; background: none; color: var(--muted); font-size: 1.05em; }
+  .modes button:hover { color: var(--text); }
+  .modes button[aria-pressed=true] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .tabs { width: fit-content; margin-bottom: 1rem; display: flex; padding: 3px; border-radius: 9px; background: #e5e7eb; }
   .tabs button { border: 0; border-radius: 7px; padding: .3rem 1rem; background: none; }
   .tabs button[aria-pressed=true] { background: #fff; font-weight: 600; box-shadow: 0 1px 2px #0002; }
   .plain { border: 1px solid #d1d5db; border-radius: 7px; padding: .3rem .8rem; background: #fff; }
   .plain:hover { background: #f3f4f6; }
-  #csv { margin-left: auto; }
   form { padding: .8rem; }
   form input, form textarea, .controls select { border: 1px solid #d1d5db; border-radius: 7px; padding: .35rem .6rem; background: #fff; }
   form label, .controls label { color: var(--muted); font-size: .9em; }
@@ -114,6 +118,17 @@
   .number { text-align: right !important; white-space: nowrap; }
   #total { font-size: .9em; color: var(--muted); }
   .sorted { color: #166534; font-size: .85em; white-space: nowrap; }
+  /* 資料 */
+  #files th:nth-child(1) { width: 24%; }
+  #files th:nth-child(2) { width: 13%; }
+  #files th:nth-child(3) { width: 32%; }
+  .location { display: flex; align-items: center; gap: .3rem; }
+  .copy { flex: none; border: 1px solid #d1d5db; border-radius: 5px; padding: .1rem .5rem; background: #fff; font-size: .87em; white-space: nowrap; }
+  .copy:hover { background: #dbeafe; }
+  .controls input { border: 1px solid #d1d5db; border-radius: 7px; padding: .35rem .6rem; background: #fff; color: var(--text); }
+  #fileName, #fileLocation { flex: 2 1 12rem; }
+  #fileSummary { flex: 1 1 70%; resize: vertical; field-sizing: content; }
+
   .history .text { white-space: pre-wrap; color: var(--muted); }
 
   /* ガント。1日の幅は --day、名前の列幅は --name */
@@ -145,15 +160,20 @@
 <body>
 <header>
   <h1>WorkNote</h1>
-  <div class="tabs" id="tabs" role="group" aria-label="表示">
-    <button type="button" data-view="inbox">Inbox</button>
-    <button type="button" data-view="list">一覧</button>
-    <button type="button" data-view="gantt">ガント</button>
-    <button type="button" data-view="history">完了一覧</button>
+  <div class="modes" role="group" aria-label="タスクと資料の切り替え">
+    <button id="taskMode" type="button">タスク</button>
+    <button id="fileMode" type="button">資料</button>
   </div>
   <button id="csv" class="plain" type="button">CSV書き出し</button>
   <button id="quit" class="plain" type="button">終了</button>
 </header>
+
+<div class="tabs" id="tabs" role="group" aria-label="タスクの表示">
+  <button type="button" data-view="inbox">Inbox</button>
+  <button type="button" data-view="list">一覧</button>
+  <button type="button" data-view="gantt">ガント</button>
+  <button type="button" data-view="history">完了一覧</button>
+</div>
 
 <form id="add" class="panel">
   <input id="title" placeholder="新しいタスク" aria-label="タスク名" required>
@@ -163,6 +183,20 @@
   <button class="primary">追加</button>
   <textarea id="memo" class="detail" rows="1" placeholder="メモ" aria-label="メモ"></textarea>
 </form>
+
+<form id="addFile" class="panel" hidden>
+  <input id="fileName" placeholder="新しい資料" aria-label="資料名" required>
+  <input id="fileCategory" placeholder="分類" aria-label="分類" list="categories">
+  <input id="fileLocation" placeholder="URLまたはパス" aria-label="場所" required>
+  <button class="primary">追加</button>
+  <textarea id="fileSummary" rows="1" placeholder="概要" aria-label="概要"></textarea>
+</form>
+<datalist id="categories"></datalist>
+
+<div class="controls" id="fileControls" hidden>
+  <label>分類 <select id="fileFilter"></select></label>
+  <label>検索 <input id="fileSearch" type="search" placeholder="資料名、概要"></label>
+</div>
 
 <div class="controls" id="controls">
   <label>状態
@@ -195,6 +229,10 @@
     <thead><tr><th>完了日</th><th>タスク名</th><th>親のタスク</th><th class="number">予定(人日)</th><th class="number">実績(人日)</th><th class="number">差(人日)</th><th>メモ</th></tr></thead>
     <tbody id="finished"></tbody>
   </table>
+  <table id="files">
+    <thead><tr><th>資料名</th><th>分類</th><th>場所</th><th>概要</th><th></th></tr></thead>
+    <tbody id="fileList"></tbody>
+  </table>
   <p id="empty"></p>
 </div>
 
@@ -202,7 +240,9 @@
 const STATUSES = ["未着手", "進行中", "完了"];
 const $ = id => document.getElementById(id);
 let tasks = [];
-let view = "list"; // inbox / list / gantt / history
+let files = []; // 資料
+let view = "list"; // inbox / list / gantt / history / files
+let taskView = view; // 資料から戻るときに出すタスクの画面
 let rendering = false;
 let saving = Promise.resolve();
 const collapsed = new Set(); // 折りたたみ中の id
@@ -223,13 +263,19 @@ async function api(path, method = "GET", body) {
   return data;
 }
 
+// 表示中の画面に必要なデータだけを読む
+async function load() {
+  if (view === "files") files = await api("/api/files");
+  else tasks = await api("/api/tasks");
+}
+
 // 操作のたびに読み直し、ファイルを直接編集した内容も反映する
 async function run(action) {
   let message = "";
   await saving; // 欄を離れたときの保存を先に終わらせる
   try { if (action) await action(); }
   catch (e) { message = e.message; }
-  try { tasks = await api("/api/tasks"); render(); }
+  try { await load(); render(); }
   catch (e) { message = message || e.message; }
   $("error").textContent = message;
   return !message;
@@ -406,6 +452,78 @@ function historyRows() {
       el("td", { className: "number", textContent: task.act ?? "" }),
       el("td", { className: task.diff > 0 ? "number over" : "number", textContent: signed(task.diff) }),
       el("td", { className: "text", textContent: task.memo })));
+}
+
+// 場所は引用符が外れることがあるので、保存された値を欄に戻す。タスク名と同じく描き直さない
+function saveFile(file, key, input) {
+  if (rendering) return;
+  const sent = input.value;
+  saving = saving.then(async () => {
+    if (sent.trim() === file[key]) return;
+    try {
+      file[key] = input.dataset.shown = (await api(`/api/files/${file.id}`, "PATCH", { [key]: sent }))[key];
+      if (input.value === sent) input.value = file[key];
+      showCategories();
+      $("error").textContent = "";
+    } catch (e) { $("error").textContent = e.message; }
+  });
+}
+
+// 分類の候補と絞り込みを、使われている分類に合わせる。値は「すべて」と区別するため = を付ける
+function showCategories() {
+  const names = [...new Set(files.map(f => f.category))];
+  const current = $("fileFilter").value;
+  if (current && !names.includes(current.slice(1))) names.push(current.slice(1)); // 選択中のものは残す
+  names.sort(byText);
+  $("fileFilter").replaceChildren(new Option("すべて", ""), ...names.map(n => new Option(n || "分類なし", `=${n}`)));
+  $("fileFilter").value = current;
+  $("categories").replaceChildren(...names.filter(Boolean).map(n => new Option(n, n)));
+}
+
+// 空は末尾
+const byText = (a, b) => !a - !b || a.localeCompare(b, "ja");
+
+function fileRows() {
+  const filter = $("fileFilter").value, word = $("fileSearch").value.trim().toLowerCase();
+  return files.filter(f => (!filter || filter === `=${f.category}`)
+      && `${f.name}\n${f.summary}`.toLowerCase().includes(word))
+    .sort((a, b) => byText(a.category, b.category) || byText(a.name, b.name) || a.id - b.id)
+    .map(fileRow);
+}
+
+function fileRow(file) {
+  const field = (tag, key, label, props) => {
+    const input = el(tag, { value: file[key], placeholder: label, ariaLabel: label, ...props });
+    input.dataset.key = `file${file.id}:${key}`;
+    input.dataset.shown = file[key];
+    input.onblur = () => saveFile(file, key, input);
+    if (tag === "input") input.onkeydown = e => {
+      if (!e.isComposing && (e.key === "Enter" || e.key === "Escape")) input.blur();
+    };
+    return input;
+  };
+  const category = field("input", "category", "分類", { className: "title" });
+  category.setAttribute("list", "categories");
+  const location = field("input", "location", "場所", { className: "title" });
+  const copy = el("button", { type: "button", className: "copy", textContent: "コピー", ariaLabel: `${file.name}の場所をコピー` });
+  copy.onclick = async () => {
+    await saving;
+    try { await navigator.clipboard.writeText(file.location); }
+    catch { $("error").textContent = "コピーできませんでした。場所の欄を選んでコピーしてください"; return; }
+    copy.textContent = "コピー済み";
+    setTimeout(() => { copy.textContent = "コピー"; }, 1500);
+  };
+  const remove = el("button", { type: "button", className: "remove", textContent: "削除", ariaLabel: `${file.name}を削除` });
+  remove.onclick = () => {
+    if (confirm(`「${file.name}」を一覧から削除します。よろしいですか?(ファイル本体は消えません)`))
+      run(() => api(`/api/files/${file.id}`, "DELETE"));
+  };
+  return el("tr", {},
+    el("td", {}, field("input", "name", "資料名", { className: "title" })),
+    el("td", {}, category),
+    el("td", {}, el("div", { className: "location" }, location, copy)),
+    el("td", {}, field("textarea", "summary", "概要", { className: "memo", rows: file.summary.split("\n").length })),
+    el("td", {}, remove));
 }
 
 function mark(node, task, today) {
@@ -708,28 +826,37 @@ function render() {
   rendering = true; // 描き直しで入力欄が消えるときの blur で保存しない
   const finished = view === "history" ? historyRows() : [];
   const unsorted = view === "inbox" ? inboxRows(today) : [];
-  const empty = !{ inbox: unsorted, history: finished, list: rows, gantt: rows }[view].length;
+  if (view === "files") showCategories();
+  const shownFiles = view === "files" ? fileRows() : [];
+  const empty = !{ inbox: unsorted, history: finished, list: rows, gantt: rows, files: shownFiles }[view].length;
   const count = tasks.filter(isUnsorted).length;
   for (const tab of $("tabs").children) {
     tab.ariaPressed = String(tab.dataset.view === view);
     if (tab.dataset.view === "inbox") tab.textContent = count ? `Inbox ${count}` : "Inbox";
   }
-  $("add").hidden = view === "history";
+  $("taskMode").ariaPressed = String(view !== "files");
+  $("fileMode").ariaPressed = String(view === "files");
+  $("tabs").hidden = $("csv").hidden = view === "files"; // CSVはタスクだけが対象
+  $("add").hidden = view === "history" || view === "files";
+  $("addFile").hidden = $("fileControls").hidden = view !== "files";
   for (const node of document.querySelectorAll("#add .detail")) node.hidden = view === "inbox";
-  $("controls").hidden = view === "history" || view === "inbox";
+  $("controls").hidden = view !== "list" && view !== "gantt";
   $("inbox").hidden = view !== "inbox" || empty;
   $("table").hidden = view !== "list" || empty;
   $("gantt").hidden = view !== "gantt" || empty;
   $("history").hidden = view !== "history" || empty;
+  $("files").hidden = view !== "files" || empty;
   $("empty").hidden = !empty;
   $("empty").textContent = view === "inbox" ? "Inboxは空です。思いついたことを上の欄に入れてください"
     : view === "history" ? "完了したタスクはまだありません"
+    : view === "files" ? (files.length ? "この条件に合う資料はありません" : "資料はまだありません。上の欄から追加できます")
     : tasks.length ? "この条件に合うタスクはありません" : "タスクはまだありません。上の欄から追加できます";
   $("list").replaceChildren(...(view === "list" ? rows.flatMap(r =>
     [row(r, rows, today), ...(r.task.id === addingTo ? [addingRow(r.task)] : [])]) : []));
   $("gantt").replaceChildren(...(view === "gantt" && !empty ? [chart(rows, today)] : []));
   $("unsorted").replaceChildren(...unsorted);
   $("finished").replaceChildren(...finished);
+  $("fileList").replaceChildren(...shownFiles);
   rendering = false;
   showEffort();
 
@@ -756,11 +883,18 @@ $("add").onsubmit = async e => {
     estimate: $("estimate").value === "" ? null : Number($("estimate").value) };
   if (await run(() => api("/api/tasks", "POST", body))) e.target.reset();
 };
+$("addFile").onsubmit = async e => {
+  e.preventDefault();
+  const body = { name: $("fileName").value, category: $("fileCategory").value,
+    location: $("fileLocation").value, summary: $("fileSummary").value };
+  if (await run(() => api("/api/files", "POST", body))) e.target.reset();
+};
 $("filter").onchange = $("sort").onchange = render;
-$("tabs").onclick = async e => {
-  if (!e.target.dataset.view) return;
+$("fileFilter").onchange = $("fileSearch").oninput = async () => { await saving; render(); };
+async function show(next) {
   await saving;
-  view = e.target.dataset.view;
+  view = next;
+  if (view !== "files") taskView = view;
   inboxShown.clear();
   addingTo = null;
   childDraft = "";
@@ -771,7 +905,10 @@ $("tabs").onclick = async e => {
     const box = $("gantt"), name = box.querySelector(".name").offsetWidth;
     box.scrollLeft = line.offsetLeft - name - (box.clientWidth - name) / 3;
   }
-};
+}
+$("tabs").onclick = e => { if (e.target.dataset.view) show(e.target.dataset.view); };
+$("taskMode").onclick = () => show(taskView);
+$("fileMode").onclick = () => show("files");
 $("csv").onclick = () => run(async () => {
   await saving;
   const res = await fetch("/api/export.csv");
@@ -784,15 +921,31 @@ $("quit").onclick = async () => {
   await saving;
   try { await api("/api/quit", "POST", {}); }
   catch (e) { $("error").textContent = e.message; return; }
-  window.onfocus = null;
+  window.onfocus = window.onbeforeunload = null;
   document.body.replaceChildren(el("p", { textContent: "終了しました。このタブは閉じてください。" }));
 };
+// 追加欄の書きかけか、一覧で編集中の未保存の内容があるか
+function hasUnsaved() {
+  if (childDraft.trim()) return true;
+  const fields = [...document.querySelectorAll("#add input, #add textarea, #addFile input, #addFile textarea, [data-shown]")];
+  return fields.some(f => {
+    const shown = f.dataset.shown ?? "";
+    if (f.validity.badInput) return true;
+    if (f.type === "number" && f.value && shown) return Number(f.value) !== Number(shown);
+    return f.value.trim() !== shown.trim();
+  });
+}
+// 閉じる前の確認。文言はブラウザが決める
+window.onbeforeunload = e => { if (hasUnsaved()) e.preventDefault(); };
 // メニューは画面に固定で出すので、動かしたら閉じる
 window.onscroll = window.onresize = () => document.querySelector(".menu:popover-open")?.hidePopover();
 window.onfocus = async () => {
   if (document.activeElement.closest("tbody")) return;
   // 変わっていなければ描き直さない。描き直すと、ウィンドウに戻った最初のクリックが効かなくなるため
-  try { if (shownDay === localToday() && JSON.stringify(await api("/api/tasks")) === JSON.stringify(tasks)) return; }
+  try {
+    const [path, shown] = view === "files" ? ["/api/files", files] : ["/api/tasks", tasks];
+    if (shownDay === localToday() && JSON.stringify(await api(path)) === JSON.stringify(shown)) return;
+  }
   catch { /* エラーは run で表示する */ }
   run();
 };

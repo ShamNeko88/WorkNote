@@ -7,6 +7,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import files
 import store
 
 HOST = "127.0.0.1"
@@ -14,6 +15,7 @@ PORT = 8765
 APP = {"app": "WorkNote"}
 INDEX = Path(__file__).resolve().parent / "web" / "index.html"
 LOCK = threading.Lock()
+STORES = {"/api/tasks": store, "/api/files": files}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -24,6 +26,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/tasks":
             self._run(store.view)
+        elif self.path == "/api/files":
+            self._run(files.load)
         elif self.path == "/api/export.csv":
             self._run(store.to_csv, lambda body: self._send(200, body, "text/csv; charset=utf-8"))
         elif self.path == "/api/ping":
@@ -37,6 +41,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/quit":
             self._quit()
+            return
+        if self.path == "/api/files":
+            self._run(lambda: files.add(self._body()))
             return
         if self.path != "/api/tasks":
             self._json(404, {"error": "見つかりません"})
@@ -53,24 +60,25 @@ class Handler(BaseHTTPRequestHandler):
         self._read_body()
         if not self._local_request():
             return
-        task_id = self._task_id()
-        if task_id is not None:
-            self._run(lambda: store.update(task_id, self._body()))
+        target, item_id = self._target()
+        if target:
+            self._run(lambda: target.update(item_id, self._body()))
 
     def do_DELETE(self):
         self._read_body()
         if not self._local_request():
             return
-        task_id = self._task_id()
-        if task_id is not None:
-            self._run(lambda: store.delete(task_id))
+        target, item_id = self._target()
+        if target:
+            self._run(lambda: target.delete(item_id))
 
-    def _task_id(self):
-        prefix, _, task_id = self.path.rpartition("/")
-        if prefix == "/api/tasks" and task_id.isdecimal():
-            return int(task_id)
+    def _target(self):
+        """/api/tasks/1 のようなパスから、扱うモジュールと id を返す。"""
+        prefix, _, item_id = self.path.rpartition("/")
+        if prefix in STORES and item_id.isdecimal():
+            return STORES[prefix], int(item_id)
         self._json(404, {"error": "見つかりません"})
-        return None
+        return None, None
 
     def _quit(self):
         self._json(200, {"ok": True})
@@ -108,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 result = action()
         except KeyError:
-            self._json(404, {"error": "タスクがありません"})
+            self._json(404, {"error": "対象のデータがありません"})
         except (ValueError, OSError) as e:
             self._json(400, {"error": str(e)})
         else:
